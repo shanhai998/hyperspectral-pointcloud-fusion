@@ -1,104 +1,90 @@
-# Hyperspectral Pointcloud Fusion
+# HPF
 
-`hyperspectral_pointcloud_fusion` converts multi-view directional hyperspectral imagery and a registered point cloud into two complementary 3-D spectral products:
+HPF links multi-angle hyperspectral images to a LiDAR point cloud. It fuses clear views into a spectrum for each point or support unit, reconstructs reflectance at specified viewing directions, and tests those predictions by withholding entire images.
 
-1. a weighted fused spectrum for each point; and
-2. an all-view directional BRF observation set that preserves every retained point-view observation.
+| Workflow | Entry point | What it produces |
+| --- | --- | --- |
+| Fusion | [Fusion scripts](fusion/scripts) | A registered, spectrally attributed point cloud and the per-view observations used for reconstruction |
+| Directional reconstruction | [reconstruct.py](reconstruction/reconstruct.py) | Point-wise Directional Reconstruction (PDR) at the virtual views specified in the configuration |
+| Leave-one-view-out validation (LOVO) | [run_lovo.py](lovo/run_lovo.py) | Predictions scored against a withheld view, with metrics by band and scene |
 
-The workflow includes scene inventory, pose parsing, solar-geometry calculation, scene quality control, coordinate-system resolution, point-cloud preparation, manual target annotation, per-scene geometric correction, projection, visibility screening, spectral extraction, Gaussian-support sampling, multi-view fusion, and final product export.
+## Downloads
 
-## Repository layout
+[Download HPF v2.0.0 for Windows x64](https://github.com/shanhai998/hyperspectral-pointcloud-fusion/releases/download/v2.0.0/HPF-v2.0.0-Windows-x64.7z) · [Release notes and source archives](https://github.com/shanhai998/hyperspectral-pointcloud-fusion/releases/tag/v2.0.0)
 
-| Path | Purpose |
-|---|---|
-| `config/project_config.yaml` | Main configuration file. Replace every path placeholder before running. |
-| `config/crs_candidates.json` | Candidate projected coordinate reference systems. |
-| `hyperspectral_pointcloud_fusion/` | Core configuration, ENVI, geometry, visibility, and PLY package. |
-| `scripts/` | Numbered processing stages and optional quality-control utilities. |
-| `requirements.txt` | Pinned Python dependencies used by this repository. |
+Extract the entire 7z archive, open the HPF folder and run `HPF.exe`. Keep `HPF_runtime` beside the executable. The desktop application includes its Python runtime. The setup instructions below apply to the Python source.
 
-## Software requirements
+### Comparison videos
 
-- Windows 10 or Windows 11
-- Python 3.10
-- A Python installation with GUI support for the manual annotation stage
-- Sufficient memory and disk space for the input point cloud, ENVI cubes, intermediate projection arrays, and directional BRF products
+Each 10-second video shows a point cloud coloured by RGB, NDVI or NDWI. Compare multi-view HPF fusion with values assigned to the points from an orthophoto.
 
-Install the pinned dependencies with:
+| Display | HPF fusion | Orthophoto assignment |
+| --- | --- | --- |
+| RGB | [HPF RGB](https://github.com/shanhai998/hyperspectral-pointcloud-fusion/releases/download/v2.0.0/hpf_v2_rgb.mp4) | [Orthophoto RGB](https://github.com/shanhai998/hyperspectral-pointcloud-fusion/releases/download/v2.0.0/orthophoto_rgb.mp4) |
+| NDVI | [HPF NDVI](https://github.com/shanhai998/hyperspectral-pointcloud-fusion/releases/download/v2.0.0/hpf_v2_ndvi.mp4) | [Orthophoto NDVI](https://github.com/shanhai998/hyperspectral-pointcloud-fusion/releases/download/v2.0.0/orthophoto_ndvi.mp4) |
+| NDWI | [HPF NDWI](https://github.com/shanhai998/hyperspectral-pointcloud-fusion/releases/download/v2.0.0/hpf_v2_ndwi.mp4) | [Orthophoto NDWI](https://github.com/shanhai998/hyperspectral-pointcloud-fusion/releases/download/v2.0.0/orthophoto_ndwi.mp4) |
 
-```powershell
+## Set up the Python source
+
+Use Python 3.10 or newer in a virtual environment. From the repository root, install the CPU workflow dependencies.
+
+```sh
 python -m pip install -r requirements.txt
 ```
 
-## Configuration
+Copy [the main configuration](config/hpf_v1.yaml) to `config/study.local.yaml`. Relative input paths in the supplied templates start at the repository root. Supply your own data and update these settings before running.
 
-Edit `config/project_config.yaml` before the first run. At minimum, replace these placeholders:
+| Setting | Input or decision |
+| --- | --- |
+| `paths.ref_root` | A directory of ENVI reflectance headers and their matching binary cubes. Keep each header with its data file. |
+| `paths.observation_source` | A CSV or Excel pose table. Match `#Label` or `FileName` to each image and supply camera coordinates and view angles. The reader accepts columns such as `Longitude`, `Latitude`, `Altitude`, `Azimuth` and `Zenith`. Set `paths.bref_excel` to `null` if you have no backup table. |
+| `paths.pointcloud` | A LAS, LAZ or PLY point cloud. Set the matching coordinate system in `crs` and review the camera dimensions, field of view and orientation in `camera_model`. |
+| `solar_geometry` | The GPS time column is optional. For solar geometry, use acquisition times from the table, calibrate the ENVI header clock with your own reference scene or clock offset, or set `fixed_datetime_local` when one representative time is appropriate. Check the time zone. |
+| `bands`, `registration`, `fusion`, `reconstruction` | Select bands for your sensor, set any regions to exclude, choose the support size and set the virtual views. Use `registration.import_from` only for the same imagery and point-cloud coordinate frame. |
 
-| Placeholder | Required value |
-|---|---|
-| `<PATH_TO_PYTHON_EXECUTABLE>` | Python interpreter used for this project. |
-| `<PATH_TO_PROJECT_ROOT>` | Absolute path to this repository. |
-| `<PATH_TO_OUTPUT_BASE>` | Parent directory for all generated products. |
-| `<PATH_TO_REF_DIRECTORY>` | Directory containing the calibrated ENVI reflectance cubes and headers. |
-| `<PATH_TO_BRDF_ANGLE_TABLE>` | Spreadsheet containing camera position, view geometry, and acquisition time. |
-| `<PATH_TO_BREF_ANGLE_TABLE>` | Spreadsheet containing target or auxiliary angle information. |
-| `<PATH_TO_POINTCLOUD_PLY>` | Input point-cloud file in PLY format. |
+The template band numbers and appended index channels follow the study sensor. Verify them against your ENVI headers. Set the clock reference and any excluded regions for your site. If the projection falls outside the supplied CRS candidates, add the appropriate transformation to `config/crs_candidates.json`. The `*_test.yaml` examples refer to a smaller point cloud that you supply.
 
-## Input data
+## Run the three workflows
 
-The workflow expects:
+On Windows, run the following from the repository root. The launcher uses the Python on `PATH`. Set `HPF_PYTHON` to an interpreter path to select a different environment.
 
-- ENVI hyperspectral reflectance cubes with readable `.hdr` metadata;
-- a BRDF pose table containing scene labels, camera coordinates, view geometry, and acquisition time;
-- a BREF or auxiliary target-geometry table;
-- a PLY point cloud whose coordinate system can be matched to one of the configured CRS candidates; and
-- consistent scene identifiers across the imagery and pose tables.
+```powershell
+.\run\run_all.bat config\study.local.yaml
+```
 
-The default camera model assumes 1,886 x 1,886-pixel images and horizontal and vertical fields of view of 35 degrees. Update the camera settings in the configuration if a different sensor geometry is used.
+The launcher runs fusion, reconstruction and LOVO in order. On any platform you can invoke the same stages individually.
 
-## Band modes and output roots
+```sh
+python fusion/scripts/01_prepare_scenes.py --config config/study.local.yaml
+python fusion/scripts/02_register_scenes.py --config config/study.local.yaml
+python fusion/scripts/03_build_observations.py --config config/study.local.yaml
+python reconstruction/scene_qa.py --config config/study.local.yaml --prepare-if-missing
+python fusion/scripts/04_fuse_pointcloud.py --config config/study.local.yaml
+python reconstruction/reconstruct.py --config config/study.local.yaml
+python lovo/run_lovo.py --config config/study.local.yaml
+```
 
-The run name is derived from the input point-cloud stem and `bands.mode`:
+Fusion records the radiometric screen in `03_observations/scene_qa.json` and reuses it on later runs. Use a separate output directory or run name when changing the dataset. LOVO removes the target scene from the shared fit and from each point's training views. It evaluates PDR and the same-point training mean on the same eligible observations.
 
-| `bands.mode` | Run directory below `<PATH_TO_OUTPUT_BASE>` | Final fused point cloud |
-|---|---|---|
-| `subset` | `<POINTCLOUD_STEM>` | `hpf_<POINTCLOUD_STEM>.ply` |
-| `all` | `<POINTCLOUD_STEM>_allbands` | `hpf_<POINTCLOUD_STEM>_allbands.ply` |
+For point-level LOVO, copy [the point configuration](config/hpf_v1_point.yaml) to `config/study.local_point.yaml`. Give it the same input paths and run name as the main configuration. The Windows launcher detects the paired filename and runs the extra point-level step. To run it separately, use `run/run_point_level.bat` with the point configuration, or run `fusion/scripts/03_build_observations.py` and then `lovo/point_level.py` with that configuration.
 
-The main run directory contains:
+## Find the results
 
-| Directory or file | Contents |
-|---|---|
-| `fusion/` | Fused spectra, band metadata, weights, and retained quality arrays. |
-| `brf/` | Point-view geometry, Gaussian-support directional spectra, and BRF metadata. |
-| `projection/corrected/` | Corrected point projections and retained observation records. |
-| `calibration/` | Manual target annotations and per-scene correction results. |
-| `source/` | Scene database, original ENVI references, point indices, coordinates, and normals required for reproducibility. |
-| `product_manifest.json` | Product paths, shapes, spatial-support metadata, and method version. |
-| `output_manifest.json` | Output inventory and cleanup record. |
+The default results directory is `output/<checkout-name>/`. The run tag defaults to the point-cloud filename stem. Selecting `bands.mode: all` adds `_allbands` to this tag. `HPF_RESULTS_ROOT` overrides the results directory.
 
-Large previews, duplicate summaries, temporary memmaps, and products that can be regenerated from the retained core arrays are not part of the final deliverables.
+| Under the results directory | Files to inspect with the default PDR and LAZ settings |
+| --- | --- |
+| `fusion/<run-tag>/04_fusion/` | `hpf_<stem>.laz`, `fusion_summary.json` |
+| `reconstruction/<run-tag>/PDR/` | `hdrf_<stem>.laz`, `virtual_views.npz`, `reconstruction_summary.json` |
+| `lovo/<run-tag>/PDR/` | `lovo_summary.json`, `lovo_table.csv`, `lovo_per_scene.csv` |
 
-## Processing stages
+## Reproduce the study's full-spectrum run
 
-| Stage | Script | Main operation |
-|---:|---|---|
-| 00 | `00_build_scene_manifest.py` | Inventory ENVI scenes and wavelengths. |
-| 01 | `01_parse_pose_tables.py` | Parse pose and angle tables. |
-| 02 | `02_compute_solar_geometry.py` | Calculate solar geometry from acquisition time and camera location. |
-| 03 | `03_apply_scene_quality_filter.py` | Apply scene-level completeness and quality checks. |
-| 04 | `04_resolve_crs_and_estimate_hemi_center.py` | Resolve the projected CRS and estimate the scene centre. |
-| 05 | `05_build_scene_database.py` | Build the per-scene database and previews. |
-| 06 | `06_prepare_pointcloud.py` | Prepare point coordinates, local coordinates, and normals. |
-| 07 | `07_annotate_target_in_scenes.py` | Collect or reuse manual target annotations. |
-| 08 | `08_solve_per_scene_correction.py` | Estimate and apply per-scene orientation corrections. |
-| 09 | `09_project_topk_candidates.py` | Project candidate point-view observations. |
-| 10 | `10_select_visible_observations.py` | Screen visibility and observation quality. |
-| 11 | `11_extract_and_fuse_spectra.py` | Extract spectra and build the initial weighted product. |
-| 12 | `12_build_point_directional_brf_observations.py` | Build the all-view directional BRF geometry table. |
-| 12b | `12b_build_gauss_support_products.py` | Rebuild all-view and weighted products with 8-pixel Gaussian support. |
-| 13 | `13_export_products.py` | Export the final fused point cloud and manifests. |
+The study workflow uses 164 physical reflectance bands and the `1ha` run layout. The standard commands above support other datasets. To use the study scripts, first complete the main and paired point configurations. Keep the prepared `fusion/1ha/` directories, including the point preprocessing cache and the scene screening record. Set `HPF_POINT_CONFIG` to your local point configuration when it differs from `config/hpf_v1_point.yaml`.
 
-## License
+1. Run [00_prepare_all_point_geometry.py](run/full_spectrum/00_prepare_all_point_geometry.py), then [01_full_spectrum_observations.py](run/full_spectrum/01_full_spectrum_observations.py). These prepare all-point geometry and sample the physical bands on that geometry.
+2. For a fused product, run [02_full_spectrum_fusion.py](run/full_spectrum/02_full_spectrum_fusion.py) for full-spectrum fusion or [01_fuse_pointcloud.py](run/point_selected/01_fuse_pointcloud.py) for the seven-band point cloud.
+3. For full-spectrum PDR validation, run [01_run_pdr_full_spectrum.py](run/pdr/01_run_pdr_full_spectrum.py) in an environment with CUDA-enabled PyTorch and a compatible GPU. `HPF_REFERENCE_PYTHON` selects the Python interpreter for the independent CPU check. Predictions and the run record are written under `pdr/1ha/lovo/`.
+4. To aggregate the completed study predictions at 0.25, 0.5, 1 and 2 m, run [03_aggregate_pdr_predictions.py](run/pdr/03_aggregate_pdr_predictions.py). This script checks the study cohort and the completed run's fingerprint. For a reproduced run with the same cohort, set `HPF_RUN_FINGERPRINT` from its `run_state.json`.
 
-This project is licensed under the MIT License. See [LICENSE](https://github.com/shanhai998/hyperspectral-pointcloud-fusion/blob/main/LICENSE) for details.
+See [METHODS.md](METHODS.md) for the reflectance quantity, visibility criteria, PDR estimator and validation protocol.

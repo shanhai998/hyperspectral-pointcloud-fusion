@@ -1,0 +1,118 @@
+# hpf_v1 测试配置（测试点云 1ha_s.las）
+#
+# 流程：fusion（01 场景 → 02 配准 → 03 支撑单元观测表 → 04 融合点云）
+#       → reconstruction（方向反射重建）→ lovo（留一视角验证）
+# 输出：<project.output_parent>\<project>\{fusion|reconstruction|lovo}\<点云名>\
+
+# =============================================================================
+# 1. 工程与数据
+# =============================================================================
+project:
+  output_parent: output
+
+paths:
+  ref_root: inputs/hyperspectral/REF  # 61 景 REF（168 波段：1–164 为反射率，165–168 为指数）
+  observation_source: inputs/observations.xlsx  # 相机经纬度、海拔、观测天顶/方位角
+  bref_excel: inputs/backup_poses.xlsx  # 备用位姿表（本表无 GPS 时间）
+  pointcloud: inputs/pointcloud/1ha_s.las  # 测试点云（1ha.las 的约 20% 抽样）；配准、遮挡判断与输出几何共用的点云
+
+scenes:
+  exclude_scene_ids: []
+
+camera_model:
+  image_width: 1886
+  image_height: 1886
+  fov_h_deg: 35.0
+  fov_v_deg: 35.0
+  azimuth_reference: north_cw
+  zenith_reference: from_nadir
+  observation_is_target_to_sensor: false
+  camera_forward_is_opposite_observation: false
+  roll_deg: -90.0
+  flip_u: false
+  flip_v: false
+
+solar_geometry:
+  timezone: Asia/Shanghai
+  assume_naive_time_is_local: true
+  time_source: auto                     # auto：表中 GPS 时间 → hdr 相机时钟 + 钟差 → fixed_datetime_local
+  hdr_clock_reference: null       # 如需校准相机时钟，在此填写 scene_id 和 local_time
+  fixed_datetime_local: null
+
+crs:
+  candidate_file: config/crs_candidates.json
+  force_candidate_name: null   # 自动选择候选坐标系，必要时按本地投影指定名称
+  manual_vertical_offset_m: 0.0
+
+# =============================================================================
+# 2. 波段选择（从 1 开始编号）
+# =============================================================================
+bands:
+  mode: subset
+  # 前七项为反射率波段，165 为 NDVI，168 为 NDWI。融合直接读取这两个指数层。
+  subset_indices: [26, 51, 76, 81, 110, 126, 164, 165, 168]
+  report_indices: [26, 51, 76, 110, 164, 165, 168]    # 五个代表波段和两个指数
+
+# =============================================================================
+# 3. 配准（02）
+# =============================================================================
+registration:
+  # 指向同一影像和点云坐标系的一套已有配准结果，或设为 null 重新配准。
+  import_from: null
+  import_qc_images: false
+  workers: 6
+  voxel_size_m: 0.08
+  exclude_regions: []             # 按需填写点云坐标系下的中心坐标和半径
+  image_band_numbers: [104, 107, 110, 113, 116, 119, 123, 126, 129, 132, 135, 138]    # 配准用近红外波段
+  local_fields: {enabled: true, iterations: 2, sigma_px: 24.0}
+  pairwise_check: {enabled: true}
+
+# =============================================================================
+# 4. 支撑单元观测（03）与融合点云（04）
+# =============================================================================
+fusion:
+  workers: 8
+  dedup_mm: 1.0                  # 1ha.las 中每个点都重复了一次：坐标 1 mm 内相同的点只保留一个
+  exclude_classes: []
+  support_m: 0.25                # 基础支撑单元边长（米）
+  scales_m: [0.10, 0.25, 0.50, 1.00, 2.00]   # 多尺度支撑单元：0.10 m ≈ 点级（每单元 1–2 个点）→ 2 m ≈ 树冠局部
+  window_small_factor: 0.4       # 多尺度受光比例窗口：0.4 s、2 s、s + 0.75 m
+  window_mid_factor: 2.0
+  ctx_halo_m: 0.75
+  purity_tol_per_m: 1.0          # 纯度深度容差随尺度增加：0.5 m + 1.0 × (s − 0.25 m)
+  border_px: 10
+  zbuffer_splat_px: 2
+  zbuffer_depth_tol_m: 0.5
+  zbuffer_depth_tol_rel: 0.003
+  purity_samples: 5
+  use_local_fields: true
+  max_scene_error_px: 1.5
+  tile_m: 10.0
+  illumination: {grid_m: 0.10, dilate_cells: 1, tau_sun_m: 0.5, tau_sky_m: 0.5, depth_tolerance_m: 0.10, sun_group_deg: 0.25,
+                 top_grid_m: 1.0, ground_grid_m: 2.0}
+  clear_min_p_self: 0.5          # “清晰观测”：足迹内 ≥ 50% 的采样点为单元自身表面
+  clear_min_f_valid: 0.9
+  output_format: laz
+
+# =============================================================================
+# 5. 重建 / 留一视角验证
+# =============================================================================
+reconstruction:
+  model: final                   # 见 reconstruction\hdrf\model.py 的 MODEL_SPECS
+  irradiance_normalization: null    # null：按模型配置（最终模型不做逐景辐照度归一化）
+  virtual_views:                 # 重建产品：这些观测方向下的 HDRF（sensor 方位角为“目标看向传感器”的格网方位角）
+  - {name: nadir, view_zenith_deg: 0, sensor_azimuth_deg: 0}
+  - {name: back12, view_zenith_deg: 12, sensor_azimuth_deg: solar}
+  - {name: back24, view_zenith_deg: 24, sensor_azimuth_deg: solar}
+  - {name: back36, view_zenith_deg: 36, sensor_azimuth_deg: solar}
+  - {name: back48, view_zenith_deg: 48, sensor_azimuth_deg: solar}
+  - {name: fwd24, view_zenith_deg: 24, sensor_azimuth_deg: antisolar}
+  - {name: fwd48, view_zenith_deg: 48, sensor_azimuth_deg: antisolar}
+  output_format: laz
+
+lovo:
+  min_train_views: 3
+  spatial_block_folds: 5
+  seed: 20261023
+  multiscale_models: [geometry_response]     # 多尺度 LOVO 中与最终模型、各向同性基线一起比较的模型
+  scale_unit_stride: {}                        # 测试点云不抽稀
