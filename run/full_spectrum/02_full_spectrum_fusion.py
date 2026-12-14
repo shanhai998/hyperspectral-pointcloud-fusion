@@ -156,7 +156,7 @@ def write_cloud(manifest, fused_path, quality):
     header.scales = np.array([0.001, 0.001, 0.001])
     header.offsets = np.floor(np.nanmin(xyz, axis=0))
     used = {n.lower() for n in header.point_format.dimension_names}
-    definitions = [laspy.ExtraBytesParams(name=n, type=np.float32, description=f"apparent HDRF at {w:g} nm")
+    definitions = [laspy.ExtraBytesParams(name=n, type=np.float32, description=f"apparent DRF at {w:g} nm")
                    for n, w in zip(names, wavelengths)]
     used.update(n.lower() for n in names)
     definitions.append(laspy.ExtraBytesParams(name="NDVI", type=np.float32))
@@ -261,7 +261,7 @@ def main():
                     "clear_observations_total": sum(r["clear_observations"] for r in contributions),
                     "fusion": "weighted mean of clear observations; all-observation fallback where no clear observation exists",
                     "weight": "unchanged registration weight times footprint purity",
-                    "quantity": "view-composite white-reference reflectance factor (apparent HDRF)",
+                    "quantity": "multi-view composite of apparent directional reflectance factors (DRF)",
                     "runtime_s": round(time.perf_counter()-start, 3), "keep_cache": KEEP_CACHE})
     _save_json(summary_path, summary)
     print(f"Complete: {path} ({summary['runtime_s']:.0f}s)", flush=True)

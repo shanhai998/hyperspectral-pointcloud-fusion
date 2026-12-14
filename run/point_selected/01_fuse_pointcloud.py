@@ -475,7 +475,7 @@ def write_cloud(manifest, spectra_path, quality):
     header = laspy.LasHeader(point_format=7, version='1.4')
     header.scales = np.array([0.001] * 3); header.offsets = np.floor(np.nanmin(xyz, axis=0))
     used = {x.lower() for x in header.point_format.dimension_names}
-    defs = [laspy.ExtraBytesParams(name=nm, type=np.float32, description=f'point BRF at {wl:g} nm')
+    defs = [laspy.ExtraBytesParams(name=nm, type=np.float32, description=f'point DRF at {wl:g} nm')
             for nm, wl in zip(names, wavelengths)]
     used.update(nm.lower() for nm in names)
     defs.append(laspy.ExtraBytesParams(name='NDVI', type=np.float32)); used.add('ndvi')
@@ -592,7 +592,7 @@ def main():
             'clear_observations_total': sum(x['clear_observations'] for x in contributions),
             'fusion': 'per-point quality-weighted clear-observation mean; finite-observation fallback only where no clear observation exists',
             'weight': 'existing registration weight times footprint purity; unchanged',
-            'quantity': 'view-composite white-reference apparent BRF (source code label: HDRF)',
+            'quantity': 'multi-view composite of apparent directional reflectance factors (DRF)',
             'independent_spectra_note': 'No averaging between different LiDAR points; sensor footprint still bounds physical spectral resolution.',
             'self_test': test, 'max_block_rss_bytes': state.get('max_rss_bytes'),
             'runtime_s': round(time.perf_counter() - started, 3), 'keep_cache': KEEP_CACHE})

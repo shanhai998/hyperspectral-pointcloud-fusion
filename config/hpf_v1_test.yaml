@@ -100,7 +100,7 @@ fusion:
 reconstruction:
   model: final                   # 见 reconstruction\hdrf\model.py 的 MODEL_SPECS
   irradiance_normalization: null    # null：按模型配置（最终模型不做逐景辐照度归一化）
-  virtual_views:                 # 重建产品：这些观测方向下的 HDRF（sensor 方位角为“目标看向传感器”的格网方位角）
+  virtual_views:                 # 重建产品：这些观测方向下的 DRF（sensor 方位角为“目标看向传感器”的格网方位角）
   - {name: nadir, view_zenith_deg: 0, sensor_azimuth_deg: 0}
   - {name: back12, view_zenith_deg: 12, sensor_azimuth_deg: solar}
   - {name: back24, view_zenith_deg: 24, sensor_azimuth_deg: solar}

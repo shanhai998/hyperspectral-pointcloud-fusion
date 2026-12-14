@@ -4,7 +4,7 @@ PDR means **Point-wise Directional Reconstruction**. It combines fourteen shared
 
 ## 1. Quantity and observation support
 
-BRF denotes the white-reference-calibrated apparent directional reflectance factor under the observed illumination. The implementation retains some `hdrf` names for compatibility. The measured quantity includes contributions from diffuse sky illumination and scattering by neighbouring canopy elements.
+We use **apparent directional reflectance factor (DRF)** for the white-panel-referenced signal from the image footprint associated with a LiDAR point at a given viewing direction. Under flight conditions, the signal can include direct sunlight, diffuse skylight and light scattered by nearby foliage and the background. Some file and module names retain `hdrf` for compatibility.
 
 Each LiDAR point remaining after millimetre-coordinate deduplication is associated individually with imagery. The current point branch samples a nominal one-pixel square at its corrected image position, using subpixel area averaging equivalent to bilinear sampling. The point branch assigns spectra to individual points. The optical footprint sets the spectral resolution.
 

@@ -1,6 +1,6 @@
 # HPF
 
-HPF links multi-angle hyperspectral images to a LiDAR point cloud. It fuses clear views into a spectrum for each point or support unit, reconstructs reflectance at specified viewing directions, and tests those predictions by withholding entire images.
+HPF links multi-angle hyperspectral images to a LiDAR point cloud. It fuses clear views into a spectrum for each point or support unit, reconstructs the apparent directional reflectance factor (DRF) at specified viewing directions, and tests those predictions by withholding entire images.
 
 | Workflow | Entry point | What it produces |
 | --- | --- | --- |

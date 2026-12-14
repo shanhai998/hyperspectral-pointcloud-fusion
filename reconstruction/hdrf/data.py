@@ -6,7 +6,7 @@ hdrf.data —— 读取融合第 3 步的支撑单元观测表（fusion\\<点云
 ObsData 字段（每行 = 一个支撑单元在一景中的一次观测）
   k        场景序号（0..K−1，与 meta['scenes'] 对应）
   unit     支撑单元号（与 units.npz 对应）
-  y        (N, B) 足迹平均表观 HDRF（白板反射率因子）
+  y        (N, B) 足迹平均表观方向反射因子（DRF）
   w        观测权重（配准精度 × 足迹纯度）
   f_sun / f_sun_small / f_sun_mid / f_sun_ctx / svf_fp / p_back / p_fore / p_self / f_valid   LiDAR 渲染的足迹组成
   mu_v、cos_phase、vza、raa、range_m、off_axis_deg、dz_sensor、cos_vn、cos_v_top、cos_v_gnd   观测几何
@@ -74,10 +74,10 @@ def load_observations(obs_dir: str | Path, clear_only: bool = True, min_p_self: 
         units = {k: z[k] for k in z.files}
     names = list(meta['band_names'])
     wls = list(meta['wavelengths_nm'])
-    # BRF 拟合、光谱权重和大气项只使用物理反射率波段。指数保存在原始观测表及融合点云中。
+    # DRF 拟合、光谱权重和大气项只使用物理反射率波段。指数保存在原始观测表及融合点云中。
     sel = [j for j, wl in enumerate(wls) if wl > 0] if bands is None else [names.index(b) for b in bands]
     if not sel or any(wls[j] <= 0 for j in sel):
-        raise ValueError('BRF 重建需要物理反射率波段，请在 subset_indices 中选入反射率波段')
+        raise ValueError('DRF 重建需要物理反射率波段，请在 subset_indices 中选入反射率波段')
     names = [names[j] for j in sel]
     wls = [wls[j] for j in sel]
     scenes = list(meta['scenes'])

@@ -1,6 +1,6 @@
 # -*- coding: utf-8 -*-
 """
-reconstruct.py —— 方向反射（BRF）重建与虚拟观测产品（hpf_v1）
+reconstruct.py —— 表观方向反射因子（DRF）重建与虚拟观测产品（hpf_v1）
 
 默认 final=PDR，直接采用14项共享观测几何响应，加同一点训练视角
 残差的稳健方向克里金。PDR默认不含九项显式LiDAR回归描述量、结构变系数或逐景
@@ -8,12 +8,12 @@ reconstruct.py —— 方向反射（BRF）重建与虚拟观测产品（hpf_v1�
 影像关联和可见性。输入是否逐点、保留哪些波段及是否抽样由观测导出元数据决定。
 
 选择PDR时，结果与日志写入配置的reconstruction目录下的PDR子目录，保护历史模型
-结果。显式选择其他模型沿用原目录规则。现存hdrf文件名和产物字段保持兼容，文稿
-将其反射因子统一表述为BRF；文件名不是采用旧HDRF主模型的标志。
+结果。显式选择其他模型沿用原目录规则。为兼容既有流程，保留 hdrf 文件名和原有产物字段。
+DRF 表示实际光照下指定观测方向的表观方向反射因子。
 
 主要产品：model_coefficients.json、hdrf_<点云名>.laz、virtual_views.npz、
 scene_table.csv、application_metrics.json、atmosphere_diagnostics.json及
-reconstruction_summary.json。R<波长>_nadir等字段记录目标虚拟方向的BRF；
+reconstruction_summary.json。R<波长>_nadir等字段记录目标虚拟方向的 DRF。
 R<波长>_mean记录所选模型尺度上的训练观测均值。该通用产品入口区别于论文的
 60景、全点、164波段主LOVO；后者使用run/pdr/01_run_pdr_full_spectrum.py。
 """
@@ -415,7 +415,7 @@ def main() -> None:
         'virtual_views': {n: {kk_: d[kk_] for kk_ in ('phase_angle_deg', 'view_zenith_deg', 'sensor_azimuth_deg')} |
                           {'units_visible_with_values': int(np.isfinite(d['pred'][:, 0]).sum())} for n, d in vv_out.items()},
         'application': app, 'output_pointcloud': str(out_pc), 'runtime_s': float(time.time() - t0),
-        'quantity': 'footprint-averaged apparent HDRF (white-reference reflectance factor)'
+        'quantity': 'footprint-averaged apparent directional reflectance factor (DRF)'
                     + (', irradiance-normalised to the reference solar position' if spec.get('irradiance') else ''),
     }
     save_json({'model': spec, 'terms': terms, 'strata': strata, 'coefficients': coef,

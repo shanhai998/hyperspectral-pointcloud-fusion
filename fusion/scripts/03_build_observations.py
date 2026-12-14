@@ -16,7 +16,7 @@
   物方边长 s（像方边长 s·f/z 像素）的正方形窗口内反射率的面积平均（积分图精确计算，含亚像素边界）。
   所有视角的足迹物方大小相同，因此观测在视角之间可比；同一尺度的相邻单元足迹基本不重叠。
 * 反射率量纲：输入是白板定标的反射率产品（光照包括直射 + 天空漫射 + 冠层多次散射），
-  因此 y 是“表观半球—方向反射率因子（apparent HDRF）”，不是严格的 BRF。
+  本文将这一观测量称为表观方向反射因子（DRF）。
 
 每景处理（可并行、可断点续跑；一次渲染，全部尺度共用）
 ----------------------------------------------------
@@ -126,7 +126,7 @@ def resolve_bands(cfg: dict, wavelengths: list[float], n_cube: int) -> tuple[lis
     wav[:len(source)] = source
     physical = np.flatnonzero(np.isfinite(wav) & (wav > 0))
     if str(bc.get('mode', 'subset')).lower() == 'all':
-        idx = physical.tolist()          # 全谱 BRF 使用全部物理波段
+        idx = physical.tolist()          # 全谱 DRF 使用全部物理波段
     elif bc.get('wavelengths_nm'):       # 兼容旧配置及固定波长的全谱几何准备入口
         if not physical.size:
             raise ValueError('头文件缺少用于匹配波长的反射率波段')
@@ -708,7 +708,7 @@ def main() -> None:
                                 'registration_weight': w_reg} for sid, _, w_reg in use},
                 'scene_stats': {sid: (stats.get(sid, {}).get('scales', {}) or {}).get(key) for sid, _, _ in use},
                 'prepare': {**{k_: v_ for k_, v_ in info.items() if k_ != 'scales'}, **info['scales'][key]},
-                'config': oc, 'quantity': 'footprint-averaged apparent HDRF for physical bands and footprint-averaged native indices for appended bands',
+                'config': oc, 'quantity': 'footprint-averaged apparent directional reflectance factor (DRF) for physical bands and footprint-averaged native indices for appended bands',
                 'runtime_s': float(time.time() - t_start)}
         save_json(meta, od / 'observations_meta.json')
         n_obs = sum(int(((stats.get(sid_, {}).get('scales', {}) or {}).get(key) or {}).get('n_units', 0)) for sid_ in meta['scenes'])
